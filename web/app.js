@@ -2035,18 +2035,18 @@ function renderDailyHistory() {
   }
   const total = rows.reduce((sum, row) => sum + row.total, 0);
   body.innerHTML = `
-    <div class="breakdown-row"><div><strong>Total del mes</strong></div><strong>${money(total)}</strong></div>
+    <div class="breakdown-row history-total"><div><strong>Total del mes</strong></div><strong>${money(total)}</strong></div>
     ${rows.map((row) => {
       const dates = [...new Set(row.dates)].sort((a, b) => b.localeCompare(a));
       const dateText = dates.map((iso) => formatDate(parseISO(iso), { day: "numeric", month: "short" })).join(" · ");
       return `
-      <div class="breakdown-row">
+      <div class="breakdown-row history-detail">
         <div>
-          <strong>${escapeHtml(row.name)}</strong>
+          <span class="history-name">${escapeHtml(row.name)}</span>
           <div class="history-dates">${escapeHtml(dateText)}</div>
           <div class="muted">${row.count} gasto${row.count === 1 ? "" : "s"}</div>
         </div>
-        <strong>${money(row.total)}</strong>
+        <span class="history-amount">${money(row.total)}</span>
       </div>
     `;
     }).join("")}
@@ -2090,9 +2090,9 @@ function renderDaily() {
       const total = group.items.reduce((sum, item) => sum + item.amount, 0);
       const rows = group.items.map((item) => `
         <button type="button" class="daily-item" data-edit-daily="${item.id}">
-          <div class="breakdown-row">
-            <div><strong>${escapeHtml(item.concept)}</strong></div>
-            <strong>${money(item.amount)}</strong>
+          <div class="breakdown-row history-detail">
+            <div><span class="history-name">${escapeHtml(item.concept)}</span></div>
+            <span class="history-amount">${money(item.amount)}</span>
           </div>
         </button>
       `).join("");

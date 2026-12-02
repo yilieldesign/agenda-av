@@ -238,6 +238,20 @@ h1 { margin: 2px 0 0; font-size: 28px; }
 }
 .muted { color: var(--muted); font-size: 13px; }
 .history-dates { color: var(--muted); font-size: 11px; line-height: 1.3; }
+.history-detail { color: #3d5c66; }
+#dailyHistoryBody .history-total { border-bottom: 1px solid #b7cdc6; }
+#dailyHistoryBody .history-detail { border-bottom: 1px solid #d5e0dc; }
+#dailyHistoryBody .history-detail:last-child { border-bottom: 0; }
+#dailyExpenseList .expense-group-head { border-bottom: 1px solid #b7cdc6; padding-bottom: 8px; }
+#dailyExpenseList .daily-item .history-detail { border-bottom: 1px solid #d5e0dc; }
+#dailyExpenseList .daily-item:last-child .history-detail { border-bottom: 0; }
+.history-name { font-weight: 500; }
+.history-amount {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--accent);
+}
 .row-between, .row-actions { display: flex; gap: 10px; justify-content: space-between; align-items: center; }
 .row-actions { margin-top: 12px; }
 .primary, .secondary, .danger {
