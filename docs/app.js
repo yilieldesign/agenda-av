@@ -31,6 +31,11 @@ const state = {
   services: [],
   expenses: [],
   expensePaid: {},
+  dailyExpenses: [],
+  dailyConcepts: [],
+  editingDailyExpenseId: null,
+  dailyDateChoice: "today",
+  dailyHistoryMonth: startOfMonth(new Date()),
   budgetMonth: startOfMonth(new Date()),
   editingExpenseId: null,
   editingId: null,
@@ -325,6 +330,8 @@ function load() {
     state.services = data.services || [];
     state.expenses = (data.expenses || []).map(normalizeExpense).filter(Boolean);
     state.expensePaid = data.expensePaid && typeof data.expensePaid === "object" ? data.expensePaid : {};
+    state.dailyExpenses = (data.dailyExpenses || []).map(normalizeDailyExpense).filter(Boolean);
+    state.dailyConcepts = (data.dailyConcepts || []).map(normalizeDailyConcept).filter(Boolean);
     state.savedAmounts = (data.savedAmounts || []).map(parseAmount).filter((n) => n > 0);
     if (data.lastAmount) rememberAmount(data.lastAmount);
   } else {
@@ -357,8 +364,51 @@ function persist() {
     services: state.services,
     expenses: state.expenses,
     expensePaid: state.expensePaid,
+    dailyExpenses: state.dailyExpenses,
+    dailyConcepts: uniqueDailyConcepts(),
     savedAmounts: uniqueSavedAmounts(),
   }));
+}
+
+function normalizeDailyConcept(value) {
+  return String(value || "").trim().replace(/\s+/g, " ").slice(0, 120);
+}
+
+function uniqueDailyConcepts() {
+  const seen = new Map();
+  const add = (name) => {
+    const text = normalizeDailyConcept(name);
+    if (!text) return;
+    const key = text.toLocaleLowerCase(localeTag());
+    if (!seen.has(key)) seen.set(key, text);
+  };
+  (state.dailyConcepts || []).forEach(add);
+  (state.dailyExpenses || []).forEach((item) => add(item.concept));
+  return [...seen.values()].sort((a, b) => a.localeCompare(b, localeTag()));
+}
+
+function rememberDailyConcept(name) {
+  const text = normalizeDailyConcept(name);
+  if (!text) return "";
+  const key = text.toLocaleLowerCase(localeTag());
+  const rest = uniqueDailyConcepts().filter((item) => item.toLocaleLowerCase(localeTag()) !== key);
+  state.dailyConcepts = [text, ...rest];
+  return text;
+}
+
+function normalizeDailyExpense(item) {
+  if (!item || typeof item !== "object") return null;
+  const concept = String(item.concept || "").trim().slice(0, 120);
+  const date = String(item.date || "").slice(0, 10);
+  const amount = parseAmount(item.amount);
+  if (!concept || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !(amount > 0)) return null;
+  return {
+    id: item.id || uid(),
+    amount,
+    concept,
+    date,
+    createdAt: Number(item.createdAt) || Date.now(),
+  };
 }
 
 function normalizeExpense(item) {
@@ -1745,6 +1795,281 @@ function expenseGroupsHTML(expenses, paid) {
   }).join("");
 }
 
+function dailyDateLabel(iso) {
+  const today = toISODate(new Date());
+  if (iso === today) return "Hoy";
+  if (iso === addDays(today, -1)) return "Ayer";
+  return formatDate(parseISO(iso), { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+}
+
+function selectedDailyDate() {
+  const today = toISODate(new Date());
+  if (state.dailyDateChoice === "yesterday") return addDays(today, -1);
+  if (state.dailyDateChoice === "other") return document.getElementById("dailyExpenseForm")?.date.value || "";
+  return today;
+}
+
+function updateDailyDateHint() {
+  const hint = document.getElementById("dailyDateHint");
+  if (!hint) return;
+  const iso = selectedDailyDate();
+  hint.textContent = iso ? dailyDateLabel(iso) : "Elige el día del gasto.";
+}
+
+function applyDailyDateChoice(choice, dateValue) {
+  state.dailyDateChoice = choice === "yesterday" || choice === "other" ? choice : "today";
+  document.querySelectorAll("#dailyDateChoice button").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.when === state.dailyDateChoice);
+  });
+  const wrap = document.getElementById("dailyOtherDateWrap");
+  const input = document.querySelector("#dailyExpenseForm [name=date]");
+  const showOther = state.dailyDateChoice === "other";
+  wrap?.classList.toggle("hidden", !showOther);
+  if (showOther && input) {
+    input.value = dateValue || input.value || toISODate(new Date());
+  }
+  updateDailyDateHint();
+}
+
+function showNewDailyConcept(show) {
+  document.getElementById("dailyConceptOtherWrap")?.classList.toggle("hidden", !show);
+}
+
+function renderDailyConceptSelect(selected) {
+  const select = document.getElementById("dailyConceptSelect");
+  const form = document.getElementById("dailyExpenseForm");
+  if (!select || !form) return;
+  const names = uniqueDailyConcepts();
+  const current = normalizeDailyConcept(selected);
+  const match = names.find((name) => name.toLocaleLowerCase(localeTag()) === current.toLocaleLowerCase(localeTag()));
+  select.innerHTML = [
+    `<option value="">Selecciona</option>`,
+    ...names.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`),
+    `<option value="__new">Agregar otro…</option>`,
+  ].join("");
+  if (!names.length) {
+    select.value = "__new";
+    form.concept.value = current;
+    showNewDailyConcept(true);
+  } else if (match) {
+    select.value = match;
+    form.concept.value = match;
+    showNewDailyConcept(false);
+  } else if (current) {
+    select.value = "__new";
+    form.concept.value = current;
+    showNewDailyConcept(true);
+  } else {
+    select.value = "";
+    form.concept.value = "";
+    showNewDailyConcept(false);
+  }
+}
+
+function selectedDailyConcept() {
+  const select = document.getElementById("dailyConceptSelect");
+  const form = document.getElementById("dailyExpenseForm");
+  if (select && select.value && select.value !== "__new") return normalizeDailyConcept(select.value);
+  return normalizeDailyConcept(form?.concept?.value);
+}
+
+function onDailyConceptChange() {
+  const select = document.getElementById("dailyConceptSelect");
+  const form = document.getElementById("dailyExpenseForm");
+  if (!select || !form) return;
+  if (select.value === "__new") {
+    form.concept.value = "";
+    showNewDailyConcept(true);
+    form.concept.focus();
+  } else {
+    form.concept.value = select.value;
+    showNewDailyConcept(false);
+  }
+}
+
+function resetDailyExpenseForm() {
+  const form = document.getElementById("dailyExpenseForm");
+  if (!form) return;
+  state.editingDailyExpenseId = null;
+  form.amount.value = "";
+  renderDailyConceptSelect("");
+  applyDailyDateChoice("today");
+  document.getElementById("dailyFormTitle").textContent = "Nuevo gasto";
+  document.getElementById("dailyFormError").classList.add("hidden");
+  document.getElementById("cancelDailyExpense").classList.add("hidden");
+  document.getElementById("deleteDailyExpense").classList.add("hidden");
+}
+
+function editDailyExpense(id) {
+  const expense = state.dailyExpenses.find((item) => item.id === id);
+  const form = document.getElementById("dailyExpenseForm");
+  if (!expense || !form) return;
+  state.editingDailyExpenseId = expense.id;
+  form.amount.value = formatAmountInput(expense.amount);
+  renderDailyConceptSelect(expense.concept);
+  const today = toISODate(new Date());
+  const choice = expense.date === today ? "today" : expense.date === addDays(today, -1) ? "yesterday" : "other";
+  applyDailyDateChoice(choice, expense.date);
+  document.getElementById("dailyFormTitle").textContent = "Editar gasto";
+  document.getElementById("dailyFormError").classList.add("hidden");
+  document.getElementById("cancelDailyExpense").classList.remove("hidden");
+  document.getElementById("deleteDailyExpense").classList.remove("hidden");
+  form.scrollIntoView({ block: "start" });
+  form.amount.focus();
+}
+
+function sortedDailyExpenses() {
+  return [...state.dailyExpenses].sort((a, b) => {
+    const byDate = String(b.date).localeCompare(String(a.date));
+    if (byDate) return byDate;
+    return (b.createdAt || 0) - (a.createdAt || 0);
+  });
+}
+
+function renderDailyHistory() {
+  const body = document.getElementById("dailyHistoryBody");
+  const label = document.getElementById("dailyHistoryMonthLabel");
+  if (!body || !label) return;
+  const monthDate = state.dailyHistoryMonth;
+  const key = monthKey(monthDate);
+  label.textContent = formatDate(monthDate, { month: "long", year: "numeric" });
+  const grouped = new Map();
+  state.dailyExpenses.forEach((item) => {
+    if (!String(item.date).startsWith(key)) return;
+    const nameKey = String(item.concept).toLocaleLowerCase(localeTag());
+    const current = grouped.get(nameKey) || { name: item.concept, total: 0, count: 0 };
+    current.total += item.amount;
+    current.count += 1;
+    grouped.set(nameKey, current);
+  });
+  const rows = [...grouped.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, localeTag()));
+  if (!rows.length) {
+    body.innerHTML = `<p class="muted">Este mes no hay gastos diarios.</p>`;
+    return;
+  }
+  const total = rows.reduce((sum, row) => sum + row.total, 0);
+  body.innerHTML = `
+    <div class="breakdown-row"><div><strong>Total del mes</strong></div><strong>${money(total)}</strong></div>
+    ${rows.map((row) => `
+      <div class="breakdown-row">
+        <div>
+          <strong>${escapeHtml(row.name)}</strong>
+          <div class="muted">${row.count} gasto${row.count === 1 ? "" : "s"}</div>
+        </div>
+        <strong>${money(row.total)}</strong>
+      </div>
+    `).join("")}
+  `;
+}
+
+function renderDaily() {
+  const root = document.getElementById("dailyExpenseList");
+  const metrics = document.getElementById("dailyMetrics");
+  if (!root || !metrics) return;
+  updateDailyDateHint();
+  renderDailyHistory();
+  const today = toISODate(new Date());
+  const yesterday = addDays(today, -1);
+  const month = today.slice(0, 7);
+  const totalOn = (iso) => state.dailyExpenses
+    .filter((item) => item.date === iso)
+    .reduce((sum, item) => sum + item.amount, 0);
+  const monthTotal = state.dailyExpenses
+    .filter((item) => String(item.date).startsWith(month))
+    .reduce((sum, item) => sum + item.amount, 0);
+  metrics.innerHTML = `
+    <div class="metric"><span>Hoy</span><strong>${money(totalOn(today))}</strong></div>
+    <div class="metric"><span>Ayer</span><strong>${money(totalOn(yesterday))}</strong></div>
+    <div class="metric"><span>Este mes</span><strong>${money(monthTotal)}</strong></div>
+  `;
+  const items = sortedDailyExpenses();
+  if (!items.length) {
+    root.innerHTML = `<div class="empty-state"><p>Todavía no hay gastos diarios. Elige en qué se gastó o agrega un nombre nuevo, pon la cantidad y la fecha.</p></div>`;
+    return;
+  }
+  const groups = [];
+  items.forEach((item) => {
+    const last = groups[groups.length - 1];
+    if (!last || last.date !== item.date) groups.push({ date: item.date, items: [item] });
+    else last.items.push(item);
+  });
+  root.innerHTML = `
+    <h3 style="margin-top:0">Gastos</h3>
+    ${groups.map((group) => {
+      const total = group.items.reduce((sum, item) => sum + item.amount, 0);
+      const rows = group.items.map((item) => `
+        <button type="button" class="daily-item" data-edit-daily="${item.id}">
+          <div class="breakdown-row">
+            <div><strong>${escapeHtml(item.concept)}</strong></div>
+            <strong>${money(item.amount)}</strong>
+          </div>
+        </button>
+      `).join("");
+      return `
+        <section class="expense-group">
+          <div class="expense-group-head">
+            <strong>${escapeHtml(dailyDateLabel(group.date))}</strong>
+            <span>${money(total)}</span>
+          </div>
+          ${rows}
+        </section>
+      `;
+    }).join("")}
+  `;
+}
+
+function saveDailyExpense(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const error = document.getElementById("dailyFormError");
+  const amount = parseAmount(form.amount.value);
+  const concept = selectedDailyConcept();
+  const date = selectedDailyDate();
+  if (!(amount > 0)) {
+    error.textContent = "Escribe la cantidad.";
+    error.classList.remove("hidden");
+    return;
+  }
+  if (!concept) {
+    error.textContent = "Elige en qué se gastó o agrega un nombre nuevo.";
+    error.classList.remove("hidden");
+    return;
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    error.textContent = "Elige la fecha.";
+    error.classList.remove("hidden");
+    return;
+  }
+  rememberDailyConcept(concept);
+  state.dailyHistoryMonth = startOfMonth(parseISO(date));
+  const previous = state.dailyExpenses.find((item) => item.id === state.editingDailyExpenseId);
+  const payload = {
+    id: previous?.id || uid(),
+    amount,
+    concept,
+    date,
+    createdAt: previous?.createdAt || Date.now(),
+  };
+  if (previous) {
+    state.dailyExpenses = state.dailyExpenses.map((item) => (item.id === payload.id ? payload : item));
+  } else {
+    state.dailyExpenses.push(payload);
+  }
+  persist();
+  resetDailyExpenseForm();
+  renderDaily();
+}
+
+function deleteDailyExpense() {
+  const expense = state.dailyExpenses.find((item) => item.id === state.editingDailyExpenseId);
+  if (!expense) return;
+  if (!confirm(`¿Eliminar "${expense.concept}"?`)) return;
+  state.dailyExpenses = state.dailyExpenses.filter((item) => item.id !== expense.id);
+  persist();
+  resetDailyExpenseForm();
+  renderDaily();
+}
+
 function renderBudget() {
   const snap = budgetSnapshot();
   const monthLabel = formatDate(state.budgetMonth, { month: "long", year: "numeric" });
@@ -2302,17 +2627,23 @@ function setTab(tab) {
   document.getElementById("reportsScreen").classList.toggle("hidden", tab !== "reports");
   document.getElementById("budgetScreen").classList.toggle("hidden", tab !== "budget");
   document.getElementById("approvedScreen").classList.toggle("hidden", tab !== "approved");
-  const titles = { agenda: "Agenda", reports: "Reportes", budget: "Presupuesto", approved: "Aprobados" };
+  document.getElementById("dailyScreen").classList.toggle("hidden", tab !== "daily");
+  const titles = { agenda: "Agenda", reports: "Reportes", budget: "Presupuesto", daily: "Gasto diario", approved: "Aprobados" };
   document.getElementById("screenTitle").textContent = titles[tab] || "Agenda";
   document.getElementById("headerAction").classList.toggle("hidden", tab === "reports" || tab === "approved");
+  const headerLabels = {
+    budget: "Agregar gasto fijo",
+    daily: "Nuevo gasto diario",
+  };
   document.getElementById("headerAction").setAttribute(
     "aria-label",
-    tab === "budget" ? "Agregar gasto fijo" : "Agendar nuevo trabajo"
+    headerLabels[tab] || "Agendar nuevo trabajo"
   );
   document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   if (tab === "reports") renderReports();
   if (tab === "budget") renderBudget();
   if (tab === "approved") renderApproved();
+  if (tab === "daily") renderDaily();
 }
 
 function render() {
@@ -2322,6 +2653,7 @@ function render() {
   if (state.tab === "reports") renderReports();
   if (state.tab === "budget") renderBudget();
   if (state.tab === "approved") renderApproved();
+  if (state.tab === "daily") renderDaily();
 }
 
 document.addEventListener("click", (event) => {
@@ -2407,8 +2739,40 @@ document.getElementById("nextMonth").onclick = () => {
 };
 document.getElementById("headerAction").onclick = () => {
   if (state.tab === "budget") openExpenseForm();
-  else openEventForm();
+  else if (state.tab === "daily") {
+    resetDailyExpenseForm();
+    const amount = document.querySelector("#dailyExpenseForm [name=amount]");
+    document.getElementById("dailyExpenseForm")?.scrollIntoView({ block: "start" });
+    amount?.focus();
+  } else openEventForm();
 };
+document.getElementById("prevDailyMonth").onclick = () => {
+  const month = state.dailyHistoryMonth;
+  state.dailyHistoryMonth = new Date(month.getFullYear(), month.getMonth() - 1, 1);
+  renderDailyHistory();
+};
+document.getElementById("nextDailyMonth").onclick = () => {
+  const month = state.dailyHistoryMonth;
+  state.dailyHistoryMonth = new Date(month.getFullYear(), month.getMonth() + 1, 1);
+  renderDailyHistory();
+};
+document.getElementById("dailyConceptSelect").addEventListener("change", onDailyConceptChange);
+document.getElementById("dailyDateChoice").addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-when]");
+  if (!btn) return;
+  applyDailyDateChoice(btn.dataset.when);
+});
+document.querySelector("#dailyExpenseForm [name=date]").addEventListener("input", updateDailyDateHint);
+document.getElementById("dailyExpenseForm").onsubmit = saveDailyExpense;
+document.getElementById("cancelDailyExpense").onclick = () => {
+  resetDailyExpenseForm();
+  renderDaily();
+};
+document.getElementById("deleteDailyExpense").onclick = deleteDailyExpense;
+document.getElementById("dailyExpenseList").addEventListener("click", (event) => {
+  const edit = event.target.closest("[data-edit-daily]");
+  if (edit) editDailyExpense(edit.dataset.editDaily);
+});
 document.getElementById("addExpenseFromBudget").onclick = () => openExpenseForm();
 document.getElementById("cancelExpense").onclick = closeExpenseForm;
 document.getElementById("deleteExpense").onclick = deleteSavedExpense;
@@ -2774,6 +3138,7 @@ document.getElementById("setupForm").onsubmit = (event) => {
 };
 
 load();
+renderDailyConceptSelect("");
 document.querySelector(".phone").dataset.tab = "agenda";
 applyUserName();
 showSetupIfNeeded();

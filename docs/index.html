@@ -10,7 +10,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <title>Agenda AV</title>
   <link rel="manifest" href="manifest.webmanifest?v=aprobados" />
-  <link rel="stylesheet" href="styles.css?v=notas-completas" />
+  <link rel="stylesheet" href="styles.css?v=gasto-diario" />
 </head>
 <body>
   <div class="phone">
@@ -122,6 +122,57 @@
       <section class="card" id="approvedSummary"></section>
     </main>
 
+    <main id="dailyScreen" class="screen hidden">
+      <section class="card">
+        <form id="dailyExpenseForm">
+          <h3 id="dailyFormTitle" style="margin-top:0">Nuevo gasto</h3>
+          <label>Cantidad
+            <div class="money-field">
+              <span class="money-prefix">RD$</span>
+              <input type="text" name="amount" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="" />
+            </div>
+          </label>
+          <label>En qué se gastó
+            <select id="dailyConceptSelect">
+              <option value="">Selecciona</option>
+              <option value="__new">Agregar otro…</option>
+            </select>
+          </label>
+          <label id="dailyConceptOtherWrap" class="hidden">Nuevo nombre
+            <input type="text" name="concept" maxlength="120" placeholder="Ej. almuerzo, pasaje, gasolina" />
+          </label>
+          <div class="field-label">Fecha</div>
+          <div class="segmented" id="dailyDateChoice">
+            <button type="button" data-when="today" class="active">Hoy</button>
+            <button type="button" data-when="yesterday">Ayer</button>
+            <button type="button" data-when="other">Otra fecha</button>
+          </div>
+          <p class="muted" id="dailyDateHint"></p>
+          <label id="dailyOtherDateWrap" class="hidden">Elige la fecha
+            <input type="date" name="date" />
+          </label>
+          <p class="error hidden" id="dailyFormError"></p>
+          <div class="row-actions">
+            <button type="button" class="secondary hidden" id="cancelDailyExpense">Cancelar</button>
+            <button type="submit" class="primary">Guardar</button>
+          </div>
+          <button type="button" class="danger hidden" id="deleteDailyExpense">Eliminar gasto</button>
+        </form>
+      </section>
+      <section class="metrics" id="dailyMetrics"></section>
+      <section class="card" id="dailyExpenseList"></section>
+      <section class="card" id="dailyHistory">
+        <h3 style="margin-top:0">Historial</h3>
+        <p class="muted">Total de cada gasto en el mes.</p>
+        <div class="month-nav">
+          <button type="button" id="prevDailyMonth" aria-label="Mes anterior">‹</button>
+          <h2 id="dailyHistoryMonthLabel"></h2>
+          <button type="button" id="nextDailyMonth" aria-label="Mes siguiente">›</button>
+        </div>
+        <div id="dailyHistoryBody"></div>
+      </section>
+    </main>
+
     <nav class="tabbar">
       <button type="button" class="tab active" data-tab="agenda">
         <span>📅</span> Agenda
@@ -131,6 +182,9 @@
       </button>
       <button type="button" class="tab" data-tab="budget">
         <span>📒</span> Presupuesto
+      </button>
+      <button type="button" class="tab" data-tab="daily">
+        <span>🧾</span> Gasto diario
       </button>
       <button type="button" class="tab" data-tab="approved">
         <span>✅</span> Aprobados
@@ -344,6 +398,6 @@
   <script src="google.js?v=notas-completas"></script>
   <script src="pdf.js?v=cedula"></script>
   <script src="reminders.js?v=aprobados"></script>
-  <script src="app.js?v=aprobados-pasados"></script>
+  <script src="app.js?v=gasto-historial"></script>
 </body>
 </html>

@@ -268,6 +268,7 @@ h1 { margin: 2px 0 0; font-size: 28px; }
   margin-bottom: 14px;
   min-width: 0;
 }
+#dailyMetrics .metric:last-child { grid-column: 1 / -1; }
 .metric {
   background: var(--card);
   border-radius: 14px;
@@ -335,7 +336,7 @@ h1 { margin: 2px 0 0; font-size: 28px; }
   width: 100%;
   flex-shrink: 0;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   background: white;
   border-top: 1px solid #e5ece9;
   padding: 8px 2px 4px;
@@ -347,7 +348,8 @@ h1 { margin: 2px 0 0; font-size: 28px; }
   color: var(--muted);
   font-weight: 700;
   cursor: pointer;
-  font-size: 11px;
+  font-size: 10px;
+  line-height: 1.15;
 }
 .tab.active { color: var(--accent); }
 .tab span { display: block; }
@@ -393,11 +395,21 @@ h1 { margin: 2px 0 0; font-size: 28px; }
   margin: 4px auto 12px;
 }
 .sheet h2 { margin: 0 0 12px; }
-label {
+label, .field-label {
   display: block;
   font-size: 13px;
   font-weight: 700;
   margin: 10px 0;
+}
+.daily-item {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  padding: 0;
+  cursor: pointer;
 }
 .datetime-grid {
   display: grid;
