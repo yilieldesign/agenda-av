@@ -680,6 +680,33 @@ function audiovisualiaCompanies() {
   return state.companies.filter(isAudiovisualiaCompany);
 }
 
+function eventLastDate(event) {
+  const start = String(event?.startDate || "");
+  const end = String(event?.endDate || "");
+  if (!start) return end;
+  if (!end) return start;
+  return end >= start ? end : start;
+}
+
+function prunePastApprovedAudiovisualia() {
+  const today = toISODate(new Date());
+  const ids = new Set(audiovisualiaCompanies().map((company) => company.id));
+  let removed = 0;
+  state.events = state.events.filter((event) => {
+    const lastDate = eventLastDate(event);
+    const pastApproved = event.approvalStatus === "approved"
+      && ids.has(event.companyId)
+      && lastDate
+      && lastDate < today;
+    if (!pastApproved) return true;
+    if (event.icsUid) rememberDismissedCalendar(event.icsUid);
+    removed += 1;
+    return false;
+  });
+  if (removed) persist();
+  return removed;
+}
+
 function approvedAudiovisualiaEvents() {
   const ids = new Set(audiovisualiaCompanies().map((company) => company.id));
   return state.events
@@ -712,6 +739,7 @@ function formatApprovedDate(event) {
 function renderApproved() {
   const root = document.getElementById("approvedSummary");
   if (!root) return;
+  const removed = prunePastApprovedAudiovisualia();
   const companies = audiovisualiaCompanies();
   const companyName = companies.map((company) => company.name).join(", ") || "Audiovisualia";
   const events = approvedAudiovisualiaEvents();
@@ -732,11 +760,15 @@ function renderApproved() {
   }).join("");
   root.innerHTML = `
     <h3 style="margin-top:0">${escapeHtml(companyName)}</h3>
-    <p class="muted">Resumen de los trabajos marcados como Aprobado. Cada uno muestra la fecha, el nombre de la actividad y las notas (equipos y otros datos del trabajo).</p>
+    <p class="muted">Resumen de los trabajos marcados como Aprobado. Cada uno muestra la fecha, el nombre de la actividad y las notas (equipos y otros datos del trabajo). Si la fecha ya pasó, el trabajo se da por hecho y se elimina.</p>
     ${events.length
       ? `<p class="muted">${events.length} aprobado${events.length === 1 ? "" : "s"}</p>${cards}`
       : `<div class="empty-state"><p>Todavía no hay trabajos aprobados. Al completar un trabajo de ${escapeHtml(companyName)}, elige Aprobado.</p></div>`}
   `;
+  if (removed) {
+    renderCalendar();
+    renderDayPanel();
+  }
 }
 
 function eventTitle(event) {
@@ -2284,6 +2316,7 @@ function setTab(tab) {
 }
 
 function render() {
+  prunePastApprovedAudiovisualia();
   renderCalendar();
   renderDayPanel();
   if (state.tab === "reports") renderReports();
