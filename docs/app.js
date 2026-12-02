@@ -37,6 +37,7 @@ const state = {
   dailyDateChoice: "today",
   dailyHistoryMonth: startOfMonth(new Date()),
   budgetMonth: startOfMonth(new Date()),
+  balanceMonth: startOfMonth(new Date()),
   editingExpenseId: null,
   editingId: null,
   paymentStatus: "pending",
@@ -584,6 +585,40 @@ function budgetSnapshot(monthDate = state.budgetMonth) {
     incomePending: jobs.pending.amount,
     plannedBalance: jobs.total - expenseTotal,
     cashBalance: jobs.paid.amount - expensePaid,
+  };
+}
+
+function monthCashBalance(monthDate = state.balanceMonth) {
+  const start = toISODate(startOfMonth(monthDate));
+  const end = toISODate(endOfMonth(monthDate));
+  const started = billableEvents().filter((event) => jobStartsInRange(event, start, end));
+  const paidJobs = started.filter((event) => event.paymentStatus === "paid");
+  const pendingJobs = started.filter((event) => event.paymentStatus === "pending");
+  const income = paidJobs.reduce((sum, event) => sum + jobTotal(event), 0);
+  const pendingIncome = pendingJobs.reduce((sum, event) => sum + jobTotal(event), 0);
+  const month = monthKey(monthDate);
+  const daily = (state.dailyExpenses || [])
+    .filter((item) => String(item.date || "").startsWith(month))
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(a.concept).localeCompare(String(b.concept), localeTag(), { sensitivity: "base" }));
+  const dailyTotal = daily.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+  const fixedAll = sortedExpenses().filter((item) => expenseAppliesInMonth(item, monthDate));
+  const fixed = fixedAll.filter((item) => isExpensePaid(item, monthDate));
+  const fixedPending = fixedAll.filter((item) => !isExpensePaid(item, monthDate));
+  const fixedTotal = fixed.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+  const fixedPendingTotal = fixedPending.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+  return {
+    income,
+    paidCount: paidJobs.length,
+    pendingIncome,
+    pendingCount: pendingJobs.length,
+    daily,
+    dailyTotal,
+    fixed,
+    fixedTotal,
+    fixedPendingTotal,
+    fixedPendingCount: fixedPending.length,
+    spent: dailyTotal + fixedTotal,
+    balance: income - (dailyTotal + fixedTotal),
   };
 }
 
@@ -2161,6 +2196,78 @@ function deleteDailyExpense() {
   renderDaily();
 }
 
+function balanceMoney(amount) {
+  const n = Number(amount) || 0;
+  if (n < 0) return `−${money(Math.abs(n))}`;
+  return money(n);
+}
+
+function renderBalance() {
+  const label = formatDate(state.balanceMonth, { month: "long", year: "numeric" });
+  document.getElementById("balanceMonthLabel").textContent = label;
+  const snap = monthCashBalance();
+  const empty = snap.income === 0 && snap.spent === 0;
+  const tone = snap.balance > 0 ? "green" : snap.balance < 0 ? "red" : "even";
+  const headline = snap.balance > 0
+    ? "Este mes terminaste en verde"
+    : snap.balance < 0
+      ? "Este mes terminaste en rojo"
+      : empty
+        ? "Este mes todavía no se mueve"
+        : "Este mes quedaste en cero";
+  const detail = snap.balance > 0
+    ? `Te pagaron más de lo que gastaste. Quedó ${money(snap.balance)}.`
+    : snap.balance < 0
+      ? `Se gastó más de lo que entró. Faltan ${money(Math.abs(snap.balance))}.`
+      : empty
+        ? "Cuando marques actividades pagadas o anotes gastos, aquí verás si el mes queda en verde o en rojo."
+        : "Lo que te pagaron alcanza justo para lo gastado.";
+  const resultCard = document.getElementById("balanceResult");
+  resultCard.className = `card balance-card ${tone}`;
+  resultCard.innerHTML = `
+    <div class="balance-panel ${tone}">
+      <div class="balance-ring">
+        <span>Balance</span>
+        <strong>${balanceMoney(snap.balance)}</strong>
+      </div>
+      <h3>${headline}</h3>
+      <p>${detail}</p>
+    </div>
+  `;
+  const pendingNote = snap.pendingIncome > 0
+    ? `<p class="muted">Por cobrar: ${money(snap.pendingIncome)} en ${snap.pendingCount} actividad${snap.pendingCount === 1 ? "" : "es"}. Eso no entra hasta que lo marques pagado.</p>`
+    : "";
+  const pendingFixedNote = snap.fixedPendingTotal > 0
+    ? `<p class="muted">En Presupuesto falta por pagar ${money(snap.fixedPendingTotal)}. Eso no entra hasta que lo marques pagado.</p>`
+    : "";
+  const expenseRow = (name, source, chip, amount) => `
+    <div class="breakdown-row history-detail">
+      <div>
+        <span class="history-name">${escapeHtml(name)}</span>
+        <div><span class="balance-chip ${chip}">${escapeHtml(source)}</span></div>
+      </div>
+      <span class="balance-money out">${money(amount)}</span>
+    </div>`;
+  const expenseRows = [
+    ...snap.daily.map((item) => expenseRow(item.concept, "Gasto diario", "daily", item.amount)),
+    ...snap.fixed.map((item) => expenseRow(expenseDisplayName(item), "Presupuesto", "budget", item.amount)),
+  ].join("");
+  document.getElementById("balanceBreakdown").innerHTML = `
+    <section class="balance-block in">
+      <h3>Entradas</h3>
+      <p class="muted">Actividades que ya marcaste como pagadas y empiezan este mes.</p>
+      <div class="breakdown-row"><span>Actividades pagadas · ${snap.paidCount}</span><strong class="balance-money in">${money(snap.income)}</strong></div>
+    </section>
+    <section class="balance-block out">
+      <h3>Gastos</h3>
+      ${expenseRows || `<p class="muted">Sin gastos este mes.</p>`}
+      <div class="breakdown-row balance-total"><span>Total gastado</span><strong class="balance-money out">${money(snap.spent)}</strong></div>
+    </section>
+    ${pendingFixedNote}
+    ${pendingNote}
+  `;
+}
+
 function renderBudget() {
   const snap = budgetSnapshot();
   const monthLabel = formatDate(state.budgetMonth, { month: "long", year: "numeric" });
@@ -2171,7 +2278,7 @@ function renderBudget() {
     <div class="metric"><span>Gastos fijos</span><strong>${money(snap.expenseTotal)}</strong></div>
     <div class="metric"><span>Pagado</span><strong>${money(snap.expensePaid)}</strong></div>
     <div class="metric"><span>Falta por pagar</span><strong>${money(snap.expensePending)}</strong></div>
-    <div class="metric"><span>Balance</span><strong class="${balanceClass}">${money(snap.plannedBalance)}</strong></div>
+    <div class="metric"><span>Si cobras todo</span><strong class="${balanceClass}">${money(snap.plannedBalance)}</strong></div>
     <div class="metric"><span>Queda (cobrado − pagado)</span><strong>${money(snap.cashBalance)}</strong></div>
   `;
   document.getElementById("budgetPending").innerHTML = `
@@ -2719,9 +2826,10 @@ function setTab(tab) {
   document.getElementById("budgetScreen").classList.toggle("hidden", tab !== "budget");
   document.getElementById("approvedScreen").classList.toggle("hidden", tab !== "approved");
   document.getElementById("dailyScreen").classList.toggle("hidden", tab !== "daily");
-  const titles = { agenda: "Agenda", reports: "Reportes", budget: "Presupuesto", daily: "Gasto diario", approved: "Aprobados" };
+  document.getElementById("balanceScreen").classList.toggle("hidden", tab !== "balance");
+  const titles = { agenda: "Agenda", reports: "Reportes", budget: "Presupuesto", daily: "Gasto diario", approved: "Aprobados", balance: "Balance" };
   document.getElementById("screenTitle").textContent = titles[tab] || "Agenda";
-  document.getElementById("headerAction").classList.toggle("hidden", tab === "reports" || tab === "approved");
+  document.getElementById("headerAction").classList.toggle("hidden", tab === "reports" || tab === "approved" || tab === "balance");
   const headerLabels = {
     budget: "Agregar gasto fijo",
     daily: "Nuevo gasto diario",
@@ -2735,6 +2843,7 @@ function setTab(tab) {
   if (tab === "budget") renderBudget();
   if (tab === "approved") renderApproved();
   if (tab === "daily") renderDaily();
+  if (tab === "balance") renderBalance();
 }
 
 function render() {
@@ -2745,6 +2854,7 @@ function render() {
   if (state.tab === "budget") renderBudget();
   if (state.tab === "approved") renderApproved();
   if (state.tab === "daily") renderDaily();
+  if (state.tab === "balance") renderBalance();
 }
 
 document.addEventListener("click", (event) => {
@@ -2868,6 +2978,16 @@ document.getElementById("addExpenseFromBudget").onclick = () => openExpenseForm(
 document.getElementById("cancelExpense").onclick = closeExpenseForm;
 document.getElementById("deleteExpense").onclick = deleteSavedExpense;
 document.getElementById("printBudget").onclick = printBudget;
+document.getElementById("prevBalanceMonth").onclick = () => {
+  const month = state.balanceMonth;
+  state.balanceMonth = new Date(month.getFullYear(), month.getMonth() - 1, 1);
+  renderBalance();
+};
+document.getElementById("nextBalanceMonth").onclick = () => {
+  const month = state.balanceMonth;
+  state.balanceMonth = new Date(month.getFullYear(), month.getMonth() + 1, 1);
+  renderBalance();
+};
 document.getElementById("prevBudgetMonth").onclick = () => {
   state.budgetMonth = new Date(state.budgetMonth.getFullYear(), state.budgetMonth.getMonth() - 1, 1);
   renderBudget();

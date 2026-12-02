@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link rel="manifest" href="manifest.webmanifest?v=icono-agenda" />
-  <link rel="stylesheet" href="styles.css?v=gastos-detalle" />
+  <link rel="stylesheet" href="styles.css?v=botones-relieve" />
 </head>
 <body>
   <div class="phone">
@@ -126,6 +126,19 @@
       </section>
     </main>
 
+    <main id="balanceScreen" class="screen hidden">
+      <section class="card">
+        <div class="month-nav">
+          <button type="button" id="prevBalanceMonth" aria-label="Mes anterior">‹</button>
+          <h2 id="balanceMonthLabel"></h2>
+          <button type="button" id="nextBalanceMonth" aria-label="Mes siguiente">›</button>
+        </div>
+        <p class="muted">Entradas son las actividades ya pagadas. En gastos entran el gasto diario y cada pago que marcas en Presupuesto.</p>
+      </section>
+      <section class="card" id="balanceResult"></section>
+      <section class="card" id="balanceBreakdown"></section>
+    </main>
+
     <main id="approvedScreen" class="screen hidden">
       <section class="card" id="approvedSummary"></section>
     </main>
@@ -196,6 +209,9 @@
       </button>
       <button type="button" class="tab" data-tab="approved">
         <span>✅</span> Aprobados
+      </button>
+      <button type="button" class="tab" data-tab="balance">
+        <span>⚖️</span> Balance
       </button>
     </nav>
     <p class="app-credit">Esta app fue creada por Eliezer Cruz</p>
@@ -406,6 +422,6 @@
   <script src="google.js?v=notas-completas"></script>
   <script src="pdf.js?v=cedula"></script>
   <script src="reminders.js?v=aprobados"></script>
-  <script src="app.js?v=gastos-detalle"></script>
+  <script src="app.js?v=balance-color"></script>
 </body>
 </html>

@@ -74,7 +74,8 @@ h1 { margin: 2px 0 0; font-size: 28px; }
   line-height: 1;
   cursor: pointer;
 }
-.phone[data-tab="reports"] .icon-btn { display: none; }
+.phone[data-tab="reports"] .icon-btn,
+.phone[data-tab="balance"] .icon-btn { display: none; }
 
 .screen {
   padding: 8px 16px 16px;
@@ -359,7 +360,7 @@ h1 { margin: 2px 0 0; font-size: 28px; }
   width: 100%;
   flex-shrink: 0;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   background: white;
   border-top: 1px solid #e5ece9;
   padding: 8px 2px 4px;
@@ -375,6 +376,86 @@ h1 { margin: 2px 0 0; font-size: 28px; }
   line-height: 1.15;
 }
 .tab.active { color: var(--accent); }
+.balance-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+}
+.balance-ring {
+  width: 168px;
+  height: 168px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  border: 8px solid currentColor;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.balance-ring span {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.balance-ring strong {
+  font-size: 20px;
+  line-height: 1.15;
+  padding: 0 14px;
+}
+.balance-panel h3 { margin: 4px 0 0; font-size: 20px; }
+.balance-panel p { margin: 0; color: var(--muted); font-size: 14px; }
+.balance-panel.green { color: #15803d; }
+.balance-panel.red { color: #dc2626; }
+.balance-panel.even { color: #5b6b73; }
+.balance-panel.green .balance-ring { background: #dcfce7; }
+.balance-panel.red .balance-ring { background: #fee2e2; }
+.balance-panel.even .balance-ring { background: #eef3f1; }
+#balanceResult.green { background: #f0fdf4; }
+#balanceResult.red { background: #fef2f2; }
+#balanceResult.even { background: #f4f7f6; }
+.balance-block {
+  border-radius: 14px;
+  padding: 12px 12px 4px;
+}
+.balance-block + .balance-block { margin-top: 12px; }
+.balance-block.in {
+  background: #ecfdf3;
+  border: 1px solid #86efac;
+}
+.balance-block.out {
+  background: #fff1f2;
+  border: 1px solid #fca5a5;
+}
+.balance-block h3 { margin: 0 0 4px; }
+.balance-block.in h3 { color: #15803d; }
+.balance-block.out h3 { color: #dc2626; }
+.balance-block .muted { color: #3d5c66; }
+.balance-money { flex: 0 0 auto; white-space: nowrap; }
+.balance-money.in { color: #15803d; font-weight: 700; }
+.balance-money.out { color: #dc2626; font-weight: 600; }
+.balance-chip {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 99px;
+}
+.balance-chip.daily { color: #c2410c; background: #ffedd5; }
+.balance-chip.budget { color: #1d4ed8; background: #dbeafe; }
+.balance-block.in .breakdown-row { border-bottom-color: #bbf7d0; }
+.balance-block.out .history-detail { border-bottom-color: #fecaca; }
+.balance-block.out .history-detail:has(+ .balance-total) { border-bottom: 0; }
+.balance-block .balance-total {
+  border-top: 1px solid #fca5a5;
+  margin-top: 4px;
+  padding-top: 8px;
+}
+.balance-block .history-name { color: #122027; }
 .tab span { display: block; }
 .app-credit {
   margin: 0;
@@ -809,6 +890,157 @@ select {
 .setup-card .primary { width: 100%; margin-top: 8px; }
 
 .print-root { display: none; }
+
+.icon-btn,
+.primary,
+.secondary,
+.danger,
+.preview-btn,
+.pay-company-btn,
+.expense-pay-btn,
+.expense-unpay-btn,
+.chip,
+.chip-edit,
+.month-nav button,
+.text-btn,
+.day:not(.empty),
+.tab,
+.segmented button.active {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.62),
+    inset 0 -2px 0 rgba(18, 32, 39, 0.14),
+    0 2px 0 rgba(18, 32, 39, 0.08),
+    0 5px 10px rgba(18, 32, 39, 0.14);
+}
+.primary,
+.icon-btn,
+.day.selected {
+  background: linear-gradient(180deg, #1aa396 0%, #0f766e 54%, #0b5f59 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.22),
+    0 3px 0 #084843,
+    0 7px 12px rgba(15, 118, 110, 0.32);
+}
+.secondary,
+.preview-btn,
+.text-btn,
+.month-nav button,
+.tab,
+.chip,
+.chip-edit {
+  background: linear-gradient(180deg, #ffffff 0%, #e4eeeb 100%);
+}
+.chip.active,
+.service-chip:has(.chip.active) .chip-edit {
+  background: linear-gradient(180deg, #1aa396 0%, #0f766e 54%, #0b5f59 100%);
+  color: white;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.22),
+    0 3px 0 #084843,
+    0 6px 10px rgba(15, 118, 110, 0.28);
+}
+.danger {
+  background: linear-gradient(180deg, #fff7f7 0%, #fecaca 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    inset 0 -2px 0 rgba(185, 28, 28, 0.2),
+    0 2px 0 #f3b4b4,
+    0 5px 10px rgba(185, 28, 28, 0.16);
+}
+.pay-company-btn,
+.expense-pay-btn,
+#paymentPicker .pay-btn.active[data-status="paid"],
+#approvalPicker .approve-btn.active[data-approval="approved"] {
+  background: linear-gradient(180deg, #4ade80 0%, #16a34a 55%, #15803d 100%);
+  color: white;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.18),
+    0 3px 0 #166534,
+    0 6px 12px rgba(21, 128, 61, 0.28);
+}
+.expense-unpay-btn {
+  background: linear-gradient(180deg, #fff7ed 0%, #fdba74 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    inset 0 -2px 0 rgba(194, 65, 12, 0.2),
+    0 2px 0 #fdba74,
+    0 5px 10px rgba(194, 65, 12, 0.16);
+}
+#paymentPicker .pay-btn.active[data-status="pending"],
+#approvalPicker .approve-btn.active[data-approval="pending"] {
+  background: linear-gradient(180deg, #f87171 0%, #dc2626 55%, #b91c1c 100%);
+  color: white;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.2),
+    0 3px 0 #991b1b,
+    0 6px 12px rgba(220, 38, 38, 0.28);
+}
+.month-nav button {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  font-size: 22px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+}
+.text-btn {
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.tab {
+  border-radius: 12px;
+  margin: 2px 3px;
+}
+.tab.active {
+  color: #0f766e;
+  background: linear-gradient(180deg, #f7fdfb 0%, #b7e4db 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    inset 0 -2px 0 rgba(15, 118, 110, 0.22),
+    0 2px 0 #8fccc0,
+    0 5px 10px rgba(15, 118, 110, 0.2);
+}
+.day.selected { color: white; }
+.segmented button {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.08) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    inset 0 -2px 0 rgba(18, 32, 39, 0.08),
+    0 1px 0 rgba(18, 32, 39, 0.06);
+}
+.segmented button.active {
+  background: linear-gradient(180deg, #ffffff 0%, #f3f7f6 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -2px 0 rgba(18, 32, 39, 0.12),
+    0 2px 0 rgba(18, 32, 39, 0.08),
+    0 4px 8px rgba(18, 32, 39, 0.12);
+}
+.icon-btn:active,
+.primary:active,
+.secondary:active,
+.danger:active,
+.preview-btn:active,
+.pay-company-btn:active,
+.expense-pay-btn:active,
+.expense-unpay-btn:active,
+.chip:active,
+.month-nav button:active,
+.text-btn:active,
+.tab:active,
+.day:not(.empty):active,
+.segmented button:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 2px 4px rgba(18, 32, 39, 0.16),
+    0 1px 0 rgba(18, 32, 39, 0.08);
+}
 
 @media print {
   html, body {
