@@ -9,8 +9,10 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <title>Agenda AV</title>
-  <link rel="manifest" href="manifest.webmanifest?v=aprobados" />
-  <link rel="stylesheet" href="styles.css?v=gasto-diario" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="manifest" href="manifest.webmanifest?v=icono-agenda" />
+  <link rel="stylesheet" href="styles.css?v=historial-fecha" />
 </head>
 <body>
   <div class="phone">
@@ -113,7 +115,13 @@
       </section>
       <section class="card">
         <h3>Datos de este teléfono</h3>
-        <p class="muted">Vuelve a dejar la app como el primer uso. Se borran trabajos, montos, nombre y todo lo guardado aquí.</p>
+        <p class="muted">Guarda una copia en Archivos antes de quitar la app del inicio. Cuando la agregues otra vez, restaura esa copia. Entran trabajos, gastos, presupuesto y tu nombre.</p>
+        <div class="row-actions">
+          <button type="button" class="primary" id="saveDataCopy">Guardar copia</button>
+          <button type="button" class="secondary" id="restoreDataCopy">Restaurar copia</button>
+        </div>
+        <input type="file" id="restoreDataFile" accept="application/json,.json" hidden />
+        <p class="muted">Reiniciar borra todo lo guardado en este teléfono.</p>
         <button type="button" class="danger" id="resetApp">Reiniciar a primer uso</button>
       </section>
     </main>
@@ -253,7 +261,7 @@
         <button type="button" class="approve-btn" data-approval="approved">Aprobado</button>
       </div>
       <p class="field-caption">Cobro</p>
-      <div class="segmented">
+      <div class="segmented" id="paymentPicker">
         <button type="button" class="pay-btn active" data-status="pending">Pendiente</button>
         <button type="button" class="pay-btn" data-status="paid">Pagado</button>
       </div>
@@ -398,6 +406,6 @@
   <script src="google.js?v=notas-completas"></script>
   <script src="pdf.js?v=cedula"></script>
   <script src="reminders.js?v=aprobados"></script>
-  <script src="app.js?v=gasto-historial"></script>
+  <script src="app.js?v=copia-datos"></script>
 </body>
 </html>

@@ -141,7 +141,7 @@ function renderAmountSelect(selected) {
   const select = document.getElementById("amountSelect");
   const form = document.getElementById("eventForm");
   if (!select || !form) return;
-  const amounts = uniqueSavedAmounts();
+  const amounts = [...uniqueSavedAmounts()].sort((a, b) => a - b);
   const current = selected === "" || selected == null ? "" : parseAmount(selected);
   const inList = current !== "" && amounts.includes(current);
   select.innerHTML = [
@@ -384,7 +384,7 @@ function uniqueDailyConcepts() {
   };
   (state.dailyConcepts || []).forEach(add);
   (state.dailyExpenses || []).forEach((item) => add(item.concept));
-  return [...seen.values()].sort((a, b) => a.localeCompare(b, localeTag()));
+  return [...seen.values()].sort((a, b) => a.localeCompare(b, localeTag(), { sensitivity: "base" }));
 }
 
 function rememberDailyConcept(name) {
@@ -846,17 +846,11 @@ function rememberService(name) {
 }
 
 function sortedCompanies() {
-  return [...state.companies].sort((a, b) => {
-    const order = catalogIndex(REAL_COMPANIES, a.name) - catalogIndex(REAL_COMPANIES, b.name);
-    return order !== 0 ? order : a.name.localeCompare(b.name, localeTag());
-  });
+  return [...state.companies].sort((a, b) => a.name.localeCompare(b.name, localeTag(), { sensitivity: "base" }));
 }
 
 function sortedServices() {
-  return [...state.services].sort((a, b) => {
-    const order = catalogIndex(REAL_SERVICES, a.name) - catalogIndex(REAL_SERVICES, b.name);
-    return order !== 0 ? order : a.name.localeCompare(b.name, localeTag());
-  });
+  return [...state.services].sort((a, b) => a.name.localeCompare(b.name, localeTag(), { sensitivity: "base" }));
 }
 
 function eventsOn(iso) {
@@ -1128,6 +1122,97 @@ function showSetupIfNeeded() {
   const overlay = document.getElementById("setupOverlay");
   if (!overlay) return;
   overlay.classList.toggle("hidden", Boolean(loadProfile().name.trim()));
+}
+
+function backupPayload() {
+  persist();
+  let google = null;
+  try {
+    if (typeof AgendaGoogle !== "undefined") google = AgendaGoogle.load();
+  } catch {
+    google = null;
+  }
+  return {
+    app: "agenda-av",
+    version: 1,
+    savedAt: new Date().toISOString(),
+    storage: JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"),
+    profile: loadProfile(),
+    google,
+  };
+}
+
+function backupFile() {
+  const payload = backupPayload();
+  const name = `agenda-av-copia-${toISODate(new Date())}.json`;
+  return new File([JSON.stringify(payload)], name, { type: "application/json" });
+}
+
+async function saveDataCopy() {
+  const payload = backupPayload();
+  const events = Array.isArray(payload.storage.events) ? payload.storage.events.length : 0;
+  const daily = Array.isArray(payload.storage.dailyExpenses) ? payload.storage.dailyExpenses.length : 0;
+  const file = backupFile();
+  const summary = `Copia lista: ${events} trabajo${events === 1 ? "" : "s"} y ${daily} gasto${daily === 1 ? "" : "s"} diario${daily === 1 ? "" : "s"}. Guárdala en Archivos.`;
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: "Copia de Agenda AV" });
+      showReminderToast(summary);
+      return;
+    }
+  } catch (err) {
+    if (err && err.name === "AbortError") return;
+  }
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = file.name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  showReminderToast(summary);
+}
+
+function applyBackupData(data) {
+  if (!data || data.app !== "agenda-av" || !data.storage || typeof data.storage !== "object") {
+    throw new Error("invalid");
+  }
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data.storage));
+  if (data.profile && typeof data.profile === "object") saveProfile(data.profile);
+  if (data.google && typeof data.google === "object" && typeof AgendaGoogle !== "undefined") {
+    AgendaGoogle.save(data.google);
+  }
+}
+
+function restoreDataCopy(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    let data;
+    try {
+      data = JSON.parse(String(reader.result || ""));
+      if (!data || data.app !== "agenda-av" || !data.storage) throw new Error("invalid");
+    } catch {
+      window.alert("Ese archivo no es una copia de Agenda AV.");
+      return;
+    }
+    const when = data.savedAt ? new Date(data.savedAt).toLocaleString(localeTag()) : "";
+    const events = Array.isArray(data.storage.events) ? data.storage.events.length : 0;
+    const daily = Array.isArray(data.storage.dailyExpenses) ? data.storage.dailyExpenses.length : 0;
+    const ok = window.confirm(
+      `¿Restaurar esta copia${when ? ` del ${when}` : ""}?\n\nTiene ${events} trabajo${events === 1 ? "" : "s"} y ${daily} gasto${daily === 1 ? "" : "s"} diario${daily === 1 ? "" : "s"}. Reemplaza lo que hay ahora en este teléfono.`
+    );
+    if (!ok) return;
+    try {
+      applyBackupData(data);
+    } catch {
+      window.alert("No se pudo restaurar esa copia.");
+      return;
+    }
+    window.location.reload();
+  };
+  reader.readAsText(file);
 }
 
 function resetAppToFirstUse() {
@@ -1937,9 +2022,10 @@ function renderDailyHistory() {
   state.dailyExpenses.forEach((item) => {
     if (!String(item.date).startsWith(key)) return;
     const nameKey = String(item.concept).toLocaleLowerCase(localeTag());
-    const current = grouped.get(nameKey) || { name: item.concept, total: 0, count: 0 };
+    const current = grouped.get(nameKey) || { name: item.concept, total: 0, count: 0, dates: [] };
     current.total += item.amount;
     current.count += 1;
+    current.dates.push(item.date);
     grouped.set(nameKey, current);
   });
   const rows = [...grouped.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, localeTag()));
@@ -1950,15 +2036,20 @@ function renderDailyHistory() {
   const total = rows.reduce((sum, row) => sum + row.total, 0);
   body.innerHTML = `
     <div class="breakdown-row"><div><strong>Total del mes</strong></div><strong>${money(total)}</strong></div>
-    ${rows.map((row) => `
+    ${rows.map((row) => {
+      const dates = [...new Set(row.dates)].sort((a, b) => b.localeCompare(a));
+      const dateText = dates.map((iso) => formatDate(parseISO(iso), { day: "numeric", month: "short" })).join(" · ");
+      return `
       <div class="breakdown-row">
         <div>
           <strong>${escapeHtml(row.name)}</strong>
+          <div class="history-dates">${escapeHtml(dateText)}</div>
           <div class="muted">${row.count} gasto${row.count === 1 ? "" : "s"}</div>
         </div>
         <strong>${money(row.total)}</strong>
       </div>
-    `).join("")}
+    `;
+    }).join("")}
   `;
 }
 
@@ -2869,6 +2960,17 @@ document.getElementById("printInvoice").onclick = printCurrentInvoice;
 document.getElementById("sendInvoice").onclick = () => sendCurrentInvoice().catch(() => printCurrentInvoice());
 document.getElementById("closeInvoice").onclick = closeInvoice;
 document.getElementById("resetApp").onclick = resetAppToFirstUse;
+document.getElementById("saveDataCopy").onclick = () => {
+  saveDataCopy().catch(() => window.alert("No se pudo guardar la copia."));
+};
+document.getElementById("restoreDataCopy").onclick = () => {
+  document.getElementById("restoreDataFile").click();
+};
+document.getElementById("restoreDataFile").onchange = (event) => {
+  const file = event.currentTarget.files && event.currentTarget.files[0];
+  event.currentTarget.value = "";
+  restoreDataCopy(file);
+};
 document.getElementById("importIcs").onclick = () => document.getElementById("icsFile").click();
 document.getElementById("icsFile").addEventListener("change", (event) => {
   const file = event.target.files?.[0];
