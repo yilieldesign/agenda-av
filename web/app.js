@@ -765,26 +765,15 @@ function eventLastDate(event) {
   return end >= start ? end : start;
 }
 
-function prunePastApproved() {
-  const today = toISODate(new Date());
-  let removed = 0;
-  state.events = state.events.filter((event) => {
-    const lastDate = eventLastDate(event);
-    const pastApproved = event.approvalStatus === "approved"
-      && lastDate
-      && lastDate < today;
-    if (!pastApproved) return true;
-    if (event.icsUid) rememberDismissedCalendar(event.icsUid);
-    removed += 1;
-    return false;
-  });
-  if (removed) persist();
-  return removed;
+function approvedStillListed(event) {
+  const lastDate = eventLastDate(event);
+  if (!lastDate) return true;
+  return lastDate >= toISODate(new Date());
 }
 
 function approvedEvents() {
   return state.events
-    .filter((event) => event.approvalStatus === "approved")
+    .filter((event) => event.approvalStatus === "approved" && approvedStillListed(event))
     .sort((a, b) => {
       const byDate = String(a.startDate).localeCompare(String(b.startDate));
       if (byDate) return byDate;
@@ -849,7 +838,6 @@ function approvedCardHTML(event) {
 function renderApproved() {
   const root = document.getElementById("approvedSummary");
   if (!root) return;
-  const removed = prunePastApproved();
   const groups = approvedGroupsByCompany();
   const total = groups.reduce((sum, group) => sum + group.events.length, 0);
   const sections = groups.map((group) => `
@@ -861,15 +849,11 @@ function renderApproved() {
   `).join("");
   root.innerHTML = `
     <h3 style="margin-top:0">Por empresa</h3>
-    <p class="muted">Todos los trabajos marcados como Aprobado, agrupados por empresa. Cada uno muestra la fecha, el nombre de la actividad y las notas. Si la fecha ya pasó, el trabajo se da por hecho y se elimina de la agenda.</p>
+    <p class="muted">Todos los trabajos marcados como Aprobado, agrupados por empresa. Cada uno muestra la fecha, el nombre de la actividad y las notas. Si la fecha ya pasó, sale de esta pestaña y sigue en el calendario y en los reportes.</p>
     ${total
       ? `<p class="muted">${total} aprobado${total === 1 ? "" : "s"} en total</p>${sections}`
       : `<div class="empty-state"><p>Todavía no hay trabajos aprobados. Al completar un trabajo, elige Aprobado.</p></div>`}
   `;
-  if (removed) {
-    renderCalendar();
-    renderDayPanel();
-  }
 }
 
 function eventTitle(event) {
@@ -2863,7 +2847,6 @@ function setTab(tab) {
 }
 
 function render() {
-  prunePastApproved();
   renderCalendar();
   renderDayPanel();
   if (state.tab === "reports") renderReports();
