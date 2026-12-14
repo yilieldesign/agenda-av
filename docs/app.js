@@ -757,14 +757,6 @@ function eventServicesLabel(event) {
   return names.length ? names.join(", ") : (event.projectName || "");
 }
 
-function isAudiovisualiaCompany(company) {
-  return String(company?.name || "").toLowerCase().replace(/\s+/g, "").includes("audiovisualia");
-}
-
-function audiovisualiaCompanies() {
-  return state.companies.filter(isAudiovisualiaCompany);
-}
-
 function eventLastDate(event) {
   const start = String(event?.startDate || "");
   const end = String(event?.endDate || "");
@@ -773,14 +765,12 @@ function eventLastDate(event) {
   return end >= start ? end : start;
 }
 
-function prunePastApprovedAudiovisualia() {
+function prunePastApproved() {
   const today = toISODate(new Date());
-  const ids = new Set(audiovisualiaCompanies().map((company) => company.id));
   let removed = 0;
   state.events = state.events.filter((event) => {
     const lastDate = eventLastDate(event);
     const pastApproved = event.approvalStatus === "approved"
-      && ids.has(event.companyId)
       && lastDate
       && lastDate < today;
     if (!pastApproved) return true;
@@ -792,15 +782,34 @@ function prunePastApprovedAudiovisualia() {
   return removed;
 }
 
-function approvedAudiovisualiaEvents() {
-  const ids = new Set(audiovisualiaCompanies().map((company) => company.id));
+function approvedEvents() {
   return state.events
-    .filter((event) => event.approvalStatus === "approved" && ids.has(event.companyId))
+    .filter((event) => event.approvalStatus === "approved")
     .sort((a, b) => {
       const byDate = String(a.startDate).localeCompare(String(b.startDate));
       if (byDate) return byDate;
       return String(a.startTime || "").localeCompare(String(b.startTime || ""));
     });
+}
+
+function approvedGroupsByCompany() {
+  const groups = new Map();
+  for (const event of approvedEvents()) {
+    const key = event.companyId || "";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(event);
+  }
+  return [...groups.entries()]
+    .map(([companyId, events]) => {
+      const company = companyById(companyId);
+      return {
+        id: companyId,
+        name: company?.name || "Sin empresa",
+        color: company?.color || "#6B7280",
+        events,
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, localeTag(), { sensitivity: "base" }));
 }
 
 function formatApprovedDate(event) {
@@ -821,34 +830,41 @@ function formatApprovedDate(event) {
   return start;
 }
 
+function approvedCardHTML(event) {
+  const company = companyById(event.companyId);
+  const activity = (event.activityName || "").trim() || "Sin nombre de actividad";
+  const hours = formatJobHours(event);
+  const notes = (event.notes || "").trim();
+  return `
+    <button type="button" class="approved-card" data-edit="${event.id}" style="--c:${company?.color || "#6B7280"}">
+      <div class="muted">${escapeHtml(formatApprovedDate(event))}</div>
+      ${hours ? `<div class="muted">${escapeHtml(hours)}</div>` : ""}
+      <h3>${escapeHtml(activity)}</h3>
+      <div class="muted">Notas</div>
+      <p class="${notes ? "approval-note" : "muted"}">${notes ? escapeHtml(notes) : "Sin notas de equipos u otros datos."}</p>
+    </button>
+  `;
+}
+
 function renderApproved() {
   const root = document.getElementById("approvedSummary");
   if (!root) return;
-  const removed = prunePastApprovedAudiovisualia();
-  const companies = audiovisualiaCompanies();
-  const companyName = companies.map((company) => company.name).join(", ") || "Audiovisualia";
-  const events = approvedAudiovisualiaEvents();
-  const cards = events.map((event) => {
-    const company = companyById(event.companyId);
-    const activity = (event.activityName || "").trim() || "Sin nombre de actividad";
-    const hours = formatJobHours(event);
-    const notes = (event.notes || "").trim();
-    return `
-      <button type="button" class="approved-card" data-edit="${event.id}" style="--c:${company?.color || "#84CC16"}">
-        <div class="muted">${escapeHtml(formatApprovedDate(event))}</div>
-        ${hours ? `<div class="muted">${escapeHtml(hours)}</div>` : ""}
-        <h3>${escapeHtml(activity)}</h3>
-        <div class="muted">Notas</div>
-        <p class="${notes ? "approval-note" : "muted"}">${notes ? escapeHtml(notes) : "Sin notas de equipos u otros datos."}</p>
-      </button>
-    `;
-  }).join("");
+  const removed = prunePastApproved();
+  const groups = approvedGroupsByCompany();
+  const total = groups.reduce((sum, group) => sum + group.events.length, 0);
+  const sections = groups.map((group) => `
+    <section class="approved-company">
+      <h3><span class="swatch" style="background:${group.color}"></span>${escapeHtml(group.name)}</h3>
+      <p class="muted">${group.events.length} aprobado${group.events.length === 1 ? "" : "s"}</p>
+      ${group.events.map(approvedCardHTML).join("")}
+    </section>
+  `).join("");
   root.innerHTML = `
-    <h3 style="margin-top:0">${escapeHtml(companyName)}</h3>
-    <p class="muted">Resumen de los trabajos marcados como Aprobado. Cada uno muestra la fecha, el nombre de la actividad y las notas (equipos y otros datos del trabajo). Si la fecha ya pasó, el trabajo se da por hecho y se elimina.</p>
-    ${events.length
-      ? `<p class="muted">${events.length} aprobado${events.length === 1 ? "" : "s"}</p>${cards}`
-      : `<div class="empty-state"><p>Todavía no hay trabajos aprobados. Al completar un trabajo de ${escapeHtml(companyName)}, elige Aprobado.</p></div>`}
+    <h3 style="margin-top:0">Por empresa</h3>
+    <p class="muted">Todos los trabajos marcados como Aprobado, agrupados por empresa. Cada uno muestra la fecha, el nombre de la actividad y las notas. Si la fecha ya pasó, el trabajo se da por hecho y se elimina de la agenda.</p>
+    ${total
+      ? `<p class="muted">${total} aprobado${total === 1 ? "" : "s"} en total</p>${sections}`
+      : `<div class="empty-state"><p>Todavía no hay trabajos aprobados. Al completar un trabajo, elige Aprobado.</p></div>`}
   `;
   if (removed) {
     renderCalendar();
@@ -2847,7 +2863,7 @@ function setTab(tab) {
 }
 
 function render() {
-  prunePastApprovedAudiovisualia();
+  prunePastApproved();
   renderCalendar();
   renderDayPanel();
   if (state.tab === "reports") renderReports();

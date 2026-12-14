@@ -221,6 +221,14 @@ h1 { margin: 2px 0 0; font-size: 28px; }
   color: inherit;
 }
 .approved-card h3 { margin: 4px 0 2px; font-size: 17px; }
+.approved-company { margin-top: 18px; }
+.approved-company h3 {
+  display: flex;
+  align-items: center;
+  margin: 0 0 2px;
+  font-size: 16px;
+}
+.approved-company .approved-card:last-child { margin-bottom: 0; }
 .approval-note {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
